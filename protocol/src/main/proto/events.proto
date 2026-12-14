@@ -25,6 +25,7 @@ message Event {
       Account.LinkApprovalRequest accountLinkApprovalRequest = 204;
       Account.LinkApprovalHide accountLinkApprovalHide = 205;
       Account.Recovery.Update accountRecoveryUpdate = 206;
+      Account.JsonApiStatus accountJsonApiStatus = 207;
 
       Object.Details.Set objectDetailsSet = 16;
       Object.Details.Amend objectDetailsAmend = 50;
@@ -144,6 +145,33 @@ message Event {
       MembershipV2.ProductsUpdate membershipV2ProductsUpdate = 139;
 
       Import.Statistic importStatistic = 147;
+      Pubsub.Message pubsubMessage = 148;
+      Device.ListChanged deviceListChanged = 149;
+    }
+  }
+
+  message Device {
+    // ListChanged tells the client to call Rpc.Device.List again. It carries
+    // no device data on purpose: events reach every session, and the list is
+    // only for sessions that may call Rpc.Device.List.
+    message ListChanged {}
+  }
+
+  message Pubsub {
+    // Message is one decrypted, signature-verified pub/sub message received on
+    // a topic matching at least one active Rpc.Pubsub.Subscribe subscription.
+    // The space is carried by Event.Message.spaceId. Delivery is ephemeral,
+    // at-most-once: messages published while not subscribed are never seen.
+    message Message {
+      // topic is the concrete '/'-separated topic the message was published to
+      string topic = 1;
+      // payload is the application payload, decrypted with the space read key
+      bytes payload = 2;
+      // identity is the signature-verified account id of the sender; a client
+      // also receives its own published messages back (local echo)
+      string identity = 3;
+      // subIds are the local subscription ids whose pattern matched the topic
+      repeated string subIds = 4;
     }
   }
 
@@ -567,6 +595,23 @@ message Event {
           int32 attempt = 6;
         }
       }
+    }
+
+    // JsonApiStatus reports the outcome of one bind attempt for the local
+    // JSON API server (core/api). Broadcast after the initial bind at
+    // AccountSelect/AccountCreate and after every AccountChangeJsonApiAddr,
+    // whichever session triggered it. Not emitted when the server is
+    // disabled (an empty listen address). AccountChangeJsonApiAddr's
+    // response carries this exact same message as `status`, so the event
+    // and the RPC response are never two schemas to keep in sync.
+    message JsonApiStatus {
+      bool success = 1;
+      // the effective, OS-confirmed bound address on success; the
+      // requested address on failure, since nothing bound
+      string listenAddr = 2;
+      // raw OS error text — debug/log only, never shown to the user
+      // verbatim; empty when success = true
+      string error = 3;
     }
   }
 
@@ -1361,8 +1406,16 @@ message Event {
   }
 
   message MembershipV2 {
-    message Update { anytype.model.MembershipV2.Data data = 1; }
-    message ProductsUpdate { repeated anytype.model.MembershipV2.Product products = 1; }
+    message Update {
+      anytype.model.MembershipV2.Data data = 1;
+      // freshness, last successful fetch, last error and revision of the status
+      anytype.model.MembershipV2.FetchState fetchState = 2;
+    }
+    message ProductsUpdate {
+      repeated anytype.model.MembershipV2.Product products = 1;
+      // freshness, last successful fetch, last error and revision of the products
+      anytype.model.MembershipV2.FetchState fetchState = 2;
+    }
   }
 
   message Notification {
@@ -1409,7 +1462,12 @@ message Event {
     message Update {
       string spaceId = 1;
       Status status = 2;
+      // distinct devices of both lists below; a device is in one of them
       int64 devicesCounter = 3;
+      // peers available for this space through LAN discovery (mDNS)
+      repeated string localDiscoveryPeerIds = 4;
+      // own devices connected for this space over iroh
+      repeated string irohPeerIds = 5;
     }
 
     enum Status {

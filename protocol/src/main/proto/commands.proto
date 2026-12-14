@@ -865,6 +865,7 @@ message Rpc {
                 // if true - will run membership v2 polling loop, v2 methods will be available
                 // if false - will run membership v1 polling loop, v2 methods will return error
                 bool enableMembershipV2 = 11; // optional, default is false
+                GlobalP2PPreference globalP2P = 12; // optional initial value of the per-device global P2P preference; applied without a restart
             }
             /**
             * Middleware-to-front-end response for an account creation request, that can contain a NULL error and created account or a non-NULL error and an empty account
@@ -1091,6 +1092,7 @@ message Rpc {
                 // if false - will run membership v1 polling loop, v2 methods will return error
                 bool enableMembershipV2 = 10; // optional, default is false
                 string preferredSpaceId = 11; // optional. If set and resolvable, only this space + tech space load eagerly at start; the rest are deferred until AccountPreloadRemainingSpaces, a 10s timer, or this space fails. Empty = today's eager behavior.
+                GlobalP2PPreference globalP2P = 12; // optional; GlobalP2PUseSaved keeps the stored preference
             }
 
             /**
@@ -1103,6 +1105,7 @@ message Rpc {
                 message Error {
                     Code code = 1;
                     string description = 2;
+                    int64 requiredSpace = 3; // bytes the volume must have free, set with NOT_ENOUGH_FREE_SPACE
 
                     enum Code {
                         NULL = 0; // No error
@@ -1120,6 +1123,7 @@ message Rpc {
                         ACCOUNT_IS_DELETED = 111;
                         ACCOUNT_LOAD_IS_CANCELED = 112;
                         ACCOUNT_STORE_NOT_MIGRATED = 113;
+                        NOT_ENOUGH_FREE_SPACE = 114; // the local databases need a migration and the disk can't hold it; free requiredSpace bytes and retry
 
                         CONFIG_FILE_NOT_FOUND = 200;
                         CONFIG_FILE_INVALID = 201;
@@ -1302,11 +1306,37 @@ message Rpc {
 
         }
 
+        // GlobalP2PSet turns discovery and sync with this account's other devices over the global
+        // network on or off for this device. Applied at once, without a restart, and persisted.
+        message GlobalP2PSet {
+            message Request {
+                bool enabled = 1;
+            }
+            message Response {
+                Error error = 2;
+
+                message Error {
+                    Code code = 1;
+                    string description = 2;
+
+                    enum Code {
+                        NULL = 0;
+                        UNKNOWN_ERROR = 1;
+                        BAD_INPUT = 2;
+                        ACCOUNT_IS_NOT_RUNNING = 4;
+                    }
+                }
+            }
+        }
+
         message ChangeJsonApiAddr {
             message Request {
                 string listenAddr = 1; // make sure to use 127.0.0.1:x to not listen on all interfaces; recommended value is 127.0.0.1:31009
             }
             message Response {
+                // the bind outcome, same type the accountJsonApiStatus event carries;
+                // nil only when listenAddr == "" (disabling) or error.code != NULL
+                anytype.Event.Account.JsonApiStatus status = 1;
                 Error error = 2;
 
                 message Error {
@@ -1351,6 +1381,13 @@ message Rpc {
                 }
             }
 
+        }
+
+        // Per-device preference for discovery and sync with this account's other devices.
+        enum GlobalP2PPreference {
+            GlobalP2PUseSaved = 0;
+            GlobalP2PEnabled = 1;
+            GlobalP2PDisabled = 2;
         }
 
         enum NetworkMode {
@@ -4291,6 +4328,10 @@ message Rpc {
             string authorName = 4;
             int64 time = 5;
             int64 groupId = 6;
+            // integrationName is the RAW app name of the API key whose request authored
+            // this version's changes (Change.integrationName); empty for changes made in
+            // an Anytype app. A version group never mixes two different values.
+            string integrationName = 7;
         }
 
         // returns list of versions (changes)
@@ -8255,6 +8296,11 @@ message Rpc {
                 bool doNotSendLogs = 5;
                 bool doNotSaveLogs = 6;
                 bool doNotSendTelemetry = 7;
+                // optional: the device model as the user knows it, e.g. "iPhone 17 Pro".
+                // Mobile clients set it; desktop clients can leave it empty, the middleware detects it
+                string deviceModel = 8;
+                // optional: the kind of the device; Unknown lets the middleware decide
+                anytype.model.DeviceStatus.Kind deviceKind = 9;
             }
 
             message Response {
@@ -8952,6 +8998,9 @@ message Rpc {
 
                 repeated anytype.model.MembershipV2.Product products = 2;
 
+                // always set, on errors too (NONE when nothing was ever fetched)
+                anytype.model.MembershipV2.FetchState fetchState = 3;
+
                 message Error {
                     Code code = 1;
                     string description = 2;
@@ -8980,12 +9029,22 @@ message Rpc {
                 // pass true to force the cache update
                 // by default this is false
                 bool noCache = 1;
+
+                // manual refresh (the Refresh button): if > 0, implies noCache and
+                // then asks for a short forced poll of status and products, delivered
+                // as MembershipV2Update / ProductsUpdate events. 0 = no forced poll. The window is
+                // capped at 180s; at most one forced poll is admitted per 30s,
+                // further requests only fetch. Negative values are BAD_INPUT.
+                int32 forceRefreshSec = 2;
             }
 
             message Response {
                 Error error = 1;
 
                 anytype.model.MembershipV2.Data data = 2;
+
+                // always set, on errors too (NONE when nothing was ever fetched)
+                anytype.model.MembershipV2.FetchState fetchState = 3;
 
                 message Error {
                     Code code = 1;
@@ -9378,7 +9437,10 @@ message Rpc {
             message Request {}
             message Response {
                 Error error = 1;
-                repeated anytype.model.DeviceInfo devices = 2;
+                // deprecated: the old devices list is retired and this is always empty; use statuses
+                repeated anytype.model.DeviceInfo devices = 2 [deprecated = true];
+                repeated anytype.model.DeviceStatus statuses = 3;
+                anytype.model.DeviceStatus.SyncMode syncMode = 4;
 
                 message Error {
                     Code code = 1;
@@ -9392,6 +9454,26 @@ message Rpc {
                 }
             }
         }
+        message SetHidden {
+            message Request {
+                string deviceId = 1;
+                bool hidden = 2;
+            }
+            message Response {
+                Error error = 1;
+                message Error {
+                    Code code = 1;
+                    string description = 2;
+
+                    enum Code {
+                        NULL = 0;
+                        UNKNOWN_ERROR = 1;
+                        BAD_INPUT = 2;
+                    }
+                }
+            }
+        }
+
         message NetworkState {
             message Set {
                 message Request {
@@ -9904,6 +9986,90 @@ message Rpc {
         }
 
     }
+
+    // Pubsub is an ephemeral, fire-and-forget, at-most-once publish/subscribe
+    // channel scoped to a space. Messages are end-to-end encrypted with the
+    // space's current ACL read key (the same key encrypting object changes) and
+    // signed with the sender's account key. Nothing is persisted: subscribers
+    // only receive messages published while they are subscribed.
+    // Received messages are delivered as Event.Pubsub.Message on the event stream.
+    message Pubsub {
+        // Publish sends one message to a fully-qualified topic within a space.
+        // Topics are '/'-separated hierarchies (max 16 segments, 256 bytes,
+        // no leading '/', no '*' or '>' characters). Topics with the reserved
+        // prefix "acc/" are publishable only by the account whose id equals the
+        // topic's last segment (spoof-proof per-account channels).
+        message Publish {
+            message Request {
+                string spaceId = 1;
+                string topic = 2;    // fully-qualified topic, wildcards not allowed
+                bytes payload = 3;   // app payload; encrypted before leaving the device
+            }
+            message Response {
+                Error error = 1;
+                message Error {
+                    Code code = 1;
+                    string description = 2;
+
+                    enum Code {
+                        NULL = 0;
+                        UNKNOWN_ERROR = 1;
+                        BAD_INPUT = 2;  // malformed topic, oversized payload, not a topic owner
+                    }
+                }
+            }
+        }
+
+        // Subscribe registers interest in topic patterns within a space under a
+        // subscription id. Patterns may use NATS-style wildcards: '*' matches
+        // exactly one segment ("chat/*/typing"), '>' matches one-or-more
+        // trailing segments ("chat/>", tail position only). Matching messages
+        // arrive as Event.Pubsub.Message carrying the matched subIds.
+        // Subscribing an existing subId replaces its pattern set.
+        message Subscribe {
+            message Request {
+                string spaceId = 1;
+                repeated string topics = 2;  // concrete topics or wildcard patterns
+                string subId = 3;            // client-chosen id; generated when empty
+            }
+            message Response {
+                Error error = 1;
+                string subId = 2;  // echoes the request subId or the generated one
+                message Error {
+                    Code code = 1;
+                    string description = 2;
+
+                    enum Code {
+                        NULL = 0;
+                        UNKNOWN_ERROR = 1;
+                        BAD_INPUT = 2;  // malformed pattern or too many patterns
+                    }
+                }
+            }
+        }
+
+        // Unsubscribe drops the subscription and withdraws interest in patterns
+        // no other subscription uses.
+        message Unsubscribe {
+            message Request {
+                string subId = 1;
+            }
+            message Response {
+                Error error = 1;
+                message Error {
+                    Code code = 1;
+                    string description = 2;
+
+                    enum Code {
+                        NULL = 0;
+                        UNKNOWN_ERROR = 1;
+                        BAD_INPUT = 2;  // unknown subId
+                    }
+                }
+            }
+        }
+    }
+
     message PushNotification {
 
         enum Mode {

@@ -39,7 +39,7 @@ interface MigrationHelperDelegate {
                                 if (exception is MigrationFailedException.NotEnoughSpace) {
                                     emit(
                                         State.Failed.NotEnoughSpace(
-                                            requiredSpaceInMegabytes = (exception.requiredSpaceInBytes / 1_048_576)
+                                            requiredSpaceInMegabytes = exception.requiredSpaceInMegabytes
                                         )
                                     )
                                 } else {

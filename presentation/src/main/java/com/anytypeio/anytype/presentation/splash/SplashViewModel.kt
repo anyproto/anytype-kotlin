@@ -12,6 +12,7 @@ import com.anytypeio.anytype.core_models.Key
 import com.anytypeio.anytype.core_models.ObjectType
 import com.anytypeio.anytype.core_models.ObjectWrapper
 import com.anytypeio.anytype.core_models.exceptions.AccountMigrationNeededException
+import com.anytypeio.anytype.core_models.exceptions.MigrationFailedException
 import com.anytypeio.anytype.core_models.exceptions.NeedToUpdateApplicationException
 import com.anytypeio.anytype.core_models.multiplayer.SpaceUxType
 import com.anytypeio.anytype.core_models.primitives.SpaceId
@@ -115,6 +116,12 @@ class SplashViewModel(
 
     fun onErrorClicked() {
         if (state.value is State.Error) {
+            proceedWithLaunchingAccount()
+        }
+    }
+
+    fun onRetryAfterFreeingSpaceClicked() {
+        if (state.value is State.Migration.NotEnoughSpace) {
             proceedWithLaunchingAccount()
         }
     }
@@ -244,6 +251,11 @@ class SplashViewModel(
                     when (e) {
                         is AccountMigrationNeededException -> {
                             state.value = State.Migration.AwaitingStart
+                        }
+                        is MigrationFailedException.NotEnoughSpace -> {
+                            state.value = State.Migration.NotEnoughSpace(
+                                requiredSpaceInMegabytes = e.requiredSpaceInMegabytes
+                            )
                         }
                         is NeedToUpdateApplicationException -> {
                             state.value = State.Error(ERROR_NEED_UPDATE)
@@ -610,6 +622,13 @@ class SplashViewModel(
             data object AwaitingStart : Migration()
             data class InProgress(val progress: Float) : Migration()
             data class Failed(val state: MigrationHelperDelegate.State.Failed) : Migration()
+
+            /**
+             * Account.Select refused to start: the local databases need a migration and the disk
+             * can't hold it. Nothing was written. A retry selects the account again: it is not an
+             * Account.Migrate failure.
+             */
+            data class NotEnoughSpace(val requiredSpaceInMegabytes: Long) : Migration()
         }
     }
 }

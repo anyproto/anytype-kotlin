@@ -1824,7 +1824,9 @@ class Middleware @Inject constructor(
             platform = command.platform,
             version = command.version,
             logLevel = command.defaultLogLevel,
-            workdir = command.workDir
+            workdir = command.workDir,
+            deviceModel = command.deviceModel,
+            deviceKind = command.deviceKind.toMiddlewareModel()
         )
         logRequestIfDebug(request)
         val (response, time) = measureTimedValue { service.setInitialParams(request) }

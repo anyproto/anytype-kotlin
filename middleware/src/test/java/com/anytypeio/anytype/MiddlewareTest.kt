@@ -3,9 +3,11 @@ package com.anytypeio.anytype
 import anytype.ResponseEvent
 import anytype.Rpc
 import anytype.model.Block
+import anytype.model.DeviceStatus
 import anytype.model.Range
 import com.anytypeio.anytype.core_models.BlockSplitMode
 import com.anytypeio.anytype.core_models.Command
+import com.anytypeio.anytype.core_models.DeviceKind
 import com.anytypeio.anytype.core_models.Position
 import com.anytypeio.anytype.core_models.Relations
 import com.anytypeio.anytype.core_models.primitives.SpaceId
@@ -51,6 +53,64 @@ class MiddlewareTest {
             logger =  mock(),
             protobufConverter = mock(),
             threadInfo = mock()
+        )
+    }
+
+    @Test
+    fun `should send the device model and the phone kind with the initial parameters`() {
+        service.stub {
+            on { setInitialParams(any()) } doReturn Rpc.Initial.SetParameters.Response()
+        }
+
+        middleware.metricsSetParameters(
+            Command.SetInitialParams(
+                version = "0.50.7",
+                platform = "android",
+                workDir = "/data/files",
+                defaultLogLevel = "*=WARN",
+                deviceModel = "Nothing Phone (2a)",
+                deviceKind = DeviceKind.PHONE
+            )
+        )
+
+        verify(service, times(1)).setInitialParams(
+            Rpc.Initial.SetParameters.Request(
+                platform = "android",
+                version = "0.50.7",
+                workdir = "/data/files",
+                logLevel = "*=WARN",
+                deviceModel = "Nothing Phone (2a)",
+                deviceKind = DeviceStatus.Kind.Phone
+            )
+        )
+    }
+
+    @Test
+    fun `should send the tablet kind with the initial parameters`() {
+        service.stub {
+            on { setInitialParams(any()) } doReturn Rpc.Initial.SetParameters.Response()
+        }
+
+        middleware.metricsSetParameters(
+            Command.SetInitialParams(
+                version = "0.50.7",
+                platform = "android",
+                workDir = "/data/files",
+                defaultLogLevel = "*=WARN",
+                deviceModel = "Galaxy Tab S9",
+                deviceKind = DeviceKind.TABLET
+            )
+        )
+
+        verify(service, times(1)).setInitialParams(
+            Rpc.Initial.SetParameters.Request(
+                platform = "android",
+                version = "0.50.7",
+                workdir = "/data/files",
+                logLevel = "*=WARN",
+                deviceModel = "Galaxy Tab S9",
+                deviceKind = DeviceStatus.Kind.Tablet
+            )
         )
     }
 

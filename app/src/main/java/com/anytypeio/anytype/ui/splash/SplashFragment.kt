@@ -28,6 +28,7 @@ import com.anytypeio.anytype.di.common.componentManager
 import com.anytypeio.anytype.other.DefaultDeepLinkResolver
 import com.anytypeio.anytype.presentation.splash.SplashViewModel
 import com.anytypeio.anytype.presentation.splash.SplashViewModelFactory
+import com.anytypeio.anytype.presentation.auth.account.MigrationHelperDelegate
 import com.anytypeio.anytype.ui.chats.ChatFragment
 import com.anytypeio.anytype.ui.date.DateObjectFragment
 import com.anytypeio.anytype.ui.editor.EditorFragment
@@ -111,6 +112,15 @@ class SplashFragment : BaseFragment<FragmentSplashBinding>(R.layout.fragment_spl
                             MigrationFailedScreen(
                                 state = state.state,
                                 onRetryClicked = vm::onRetryMigrationClicked
+                            )
+                        }
+
+                        is SplashViewModel.State.Migration.NotEnoughSpace -> {
+                            MigrationFailedScreen(
+                                state = MigrationHelperDelegate.State.Failed.NotEnoughSpace(
+                                    requiredSpaceInMegabytes = state.requiredSpaceInMegabytes
+                                ),
+                                onRetryClicked = vm::onRetryAfterFreeingSpaceClicked
                             )
                         }
                     }

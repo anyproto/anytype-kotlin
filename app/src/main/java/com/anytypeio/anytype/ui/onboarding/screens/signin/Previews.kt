@@ -16,7 +16,8 @@ private fun RecoveryScreenPreview() {
         onEnterMyVaultClicked = {},
         onDebugAccountTraceClicked = {},
         onRetryMigrationClicked = {},
-        onStartMigrationClicked = {}
+        onStartMigrationClicked = {},
+        onRetryAfterFreeingSpaceClicked = {}
     )
 }
 
@@ -32,6 +33,7 @@ private fun RecoveryScreenLoadingPreview() {
         onEnterMyVaultClicked = {},
         onDebugAccountTraceClicked = {},
         onRetryMigrationClicked = {},
-        onStartMigrationClicked = {}
+        onStartMigrationClicked = {},
+        onRetryAfterFreeingSpaceClicked = {}
     )
 }

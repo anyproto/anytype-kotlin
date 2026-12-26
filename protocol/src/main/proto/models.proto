@@ -737,6 +737,7 @@ message Account {
             LocalApiScope scope = 7;
             bool isActive = 8;
             AppGrant grant = 9; // unset means an unscoped (legacy) key; only JsonAPI-scope keys may carry one
+            int64 lastUsedAt = 10; // unix timestamp in seconds of the key's last authenticated use; 0 means no use recorded yet
         }
         enum LocalApiScope {
             Limited = 0; // Used in WebClipper; AccountSelect(to be deprecated), ObjectSearch, ObjectShow, ObjectCreate, ObjectCreateFromURL, BlockPreview, BlockPaste, BroadcastPayloadEvent
@@ -1526,6 +1527,48 @@ message MembershipV2 {
         GooglePlay = 5;
     }
 
+    // Freshness of one membership resource (status or products) as served in
+    // MembershipV2 GetStatus/GetProducts responses and update events.
+    // The zero value is FRESH, so a message that never sets it keeps the
+    // pre-freshness meaning.
+    enum Freshness {
+        // data comes from a recent successful fetch from the payment node
+        FRESH = 0;
+        // data comes from an earlier successful fetch: the latest refresh
+        // failed, or the age of the cached data is unknown
+        STALE = 1;
+        // never fetched successfully: data is an empty placeholder and must be
+        // treated as unknown (not as "no membership")
+        NONE = 2;
+    }
+
+    // Class of the last failed refresh of a resource
+    enum RefreshError {
+        RefreshErrorNull = 0;
+        // transient: timeout, payment node unreachable, connection closed
+        RefreshErrorPaymentNode = 1;
+        // any other failure
+        RefreshErrorUnknown = 2;
+    }
+
+    // Orders published states of one resource. Apply a response or event only
+    // if its revision is newer than the one already applied. epoch is random
+    // and changes on every payments service start (account select or restart):
+    // reset ordering state when it changes.
+    message Revision {
+        uint64 epoch = 1;
+        uint64 counter = 2;
+    }
+
+    message FetchState {
+        Freshness freshness = 1;
+        // unix seconds of the last successful fetch, 0 if never or unknown
+        int64 lastSuccessfulFetchAt = 2;
+        // set while the latest refresh of the resource failed
+        RefreshError lastRefreshError = 3;
+        Revision revision = 4;
+    }
+
     enum Period {
         Unlimited = 0 [deprecated = true];
         Monthly = 1;
@@ -1669,6 +1712,43 @@ message DeviceInfo {
     bool isConnected = 5;
 }
 
+// DeviceStatus is one row of the device list: a device of this account that
+// has written its report. Times are unix seconds; 0 means "not known".
+message DeviceStatus {
+    string id = 1; // peer id of the device
+    string nickname = 2; // set by the user on any device; empty when none
+    string model = 3; // e.g. "MacBook Air (M2, 2022)"; best effort, may be empty
+    string chip = 4; // e.g. "Apple M2"; desktop only
+    Kind kind = 5;
+    string hostname = 6; // fallback name when model is empty
+    string platform = 7;
+    string osVersion = 8;
+    string appVersion = 9;
+    bool isCurrent = 10; // the device this response comes from
+    bool online = 11; // a live LAN or iroh connection to the device right now
+    bool active = 12; // evidence of the device within the last 90 days
+    bool hidden = 13; // hidden from the list by the user; never true for the current device
+    int64 lastCloudSyncAt = 14; // the device's own last equal comparison with a node, as it reported it
+    int64 lastSyncedAt = 15; // last equal direct comparison between the current device and this one
+    bool syncing = 16; // online, and the latest direct comparison still found differences
+    int64 pendingSince = 17; // the device may lack changes made on the current device since this time; only in P2P mode
+
+    enum Kind {
+        Unknown = 0;
+        Phone = 1;
+        Tablet = 2;
+        Laptop = 3;
+        Desktop = 4;
+        Server = 5;
+    }
+
+    enum SyncMode {
+        ModeUnknown = 0; // an older middleware that does not report the mode
+        Hosted = 1; // the account syncs through nodes
+        P2P = 2; // devices sync only with each other
+    }
+}
+
 message ChatState {
     message UnreadState {
         string oldestOrderId = 1; // oldest(in the lex sorting) unread message order id. Client should ALWAYS scroll through unread messages from the oldest to the newest
@@ -1702,6 +1782,16 @@ message ChatMessage {
     bool pinned = 15;
     bool unreadReaction = 16;
     repeated MessageBlock blocks = 17;  // Ordered list of content blocks
+    // deleted marks a soft-deleted discussion comment (a tombstone). It keeps id, orderId,
+    // creator, createdAt and replyToMessageId, so replies keep their thread; message,
+    // attachments, blocks and reactions are empty and modifiedAt is 0. Only discussions
+    // produce it; a deleted space-chat message is removed and announced with Event.Chat.Delete.
+    // A tombstone can't be edited, reacted to, pinned or replied to.
+    bool deleted = 18;
+    // integrationName is the RAW app name of the API key whose request CREATED the
+    // message (StoreChange.integrationName of the creating change); empty for a message
+    // sent from an Anytype app. Creation-only: a later edit or reaction never changes it.
+    string integrationName = 19;
 
     message MessageContent {
         string text = 1;      // The text content of the message part

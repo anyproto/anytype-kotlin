@@ -9,6 +9,7 @@ import com.anytypeio.anytype.core_models.Block
 import com.anytypeio.anytype.core_models.BlockSplitMode
 import com.anytypeio.anytype.core_models.Command
 import com.anytypeio.anytype.core_models.DVSortEmptyType
+import com.anytypeio.anytype.core_models.DeviceKind
 import com.anytypeio.anytype.core_models.ObjectOrder
 import com.anytypeio.anytype.core_models.DeviceNetworkType
 import com.anytypeio.anytype.core_models.InternalFlags
@@ -729,4 +730,10 @@ fun NotificationState.toMiddlewareModel(): Rpc.PushNotification.Mode = when (thi
     NotificationState.ALL -> Rpc.PushNotification.Mode.All
     NotificationState.MENTIONS -> Rpc.PushNotification.Mode.Mentions
     NotificationState.DISABLE -> Rpc.PushNotification.Mode.Nothing
+}
+
+fun DeviceKind.toMiddlewareModel(): MDeviceKind = when (this) {
+    DeviceKind.UNKNOWN -> MDeviceKind.Unknown
+    DeviceKind.PHONE -> MDeviceKind.Phone
+    DeviceKind.TABLET -> MDeviceKind.Tablet
 }

@@ -7,6 +7,7 @@ import com.anytypeio.anytype.analytics.base.Analytics
 import com.anytypeio.anytype.core_models.Account
 import com.anytypeio.anytype.core_models.StubConfig
 import com.anytypeio.anytype.core_models.StubSpaceView
+import com.anytypeio.anytype.core_models.exceptions.MigrationFailedException
 import com.anytypeio.anytype.core_models.multiplayer.SpaceUxType
 import com.anytypeio.anytype.core_models.primitives.SpaceId
 import com.anytypeio.anytype.core_models.restrictions.SpaceStatus
@@ -45,6 +46,7 @@ import org.mockito.Mockito.mock
 import org.mockito.MockitoAnnotations
 import org.mockito.kotlin.any
 import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.doReturnConsecutively
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.stub
 import org.mockito.kotlin.times
@@ -537,6 +539,48 @@ class SplashViewModelTest {
                 actual = first
             )
         }
+    }
+
+    @Test
+    fun `should show the not-enough-space screen when the store migration does not fit on disk`() {
+        // given: Account.Select refuses to start, the migration needs 700 MB free
+        stubCheckAuthStatus(Resultat.Success(Pair(AuthStatus.AUTHORIZED, Account(id = "id"))))
+        stubLaunchWallet()
+        launchAccount.stub {
+            onBlocking { invoke(any()) } doReturn Either.Left(
+                MigrationFailedException.NotEnoughSpace(requiredSpaceInBytes = 700L * 1_048_576)
+            )
+        }
+
+        // when
+        initViewModel()
+
+        // then
+        assertEquals(
+            expected = SplashViewModel.State.Migration.NotEnoughSpace(requiredSpaceInMegabytes = 700),
+            actual = vm.state.value
+        )
+    }
+
+    @Test
+    fun `should select the account again, not migrate it, on retry after freeing space`() {
+        // given: the first launch has not enough space, the second one fits
+        stubCheckAuthStatus(Resultat.Success(Pair(AuthStatus.AUTHORIZED, Account(id = "id"))))
+        stubLaunchWallet()
+        launchAccount.stub {
+            onBlocking { invoke(any()) } doReturnConsecutively listOf(
+                Either.Left(MigrationFailedException.NotEnoughSpace(requiredSpaceInBytes = 700L * 1_048_576)),
+                Either.Right(Pair("accountId", ""))
+            )
+        }
+        initViewModel()
+
+        // when
+        vm.onRetryAfterFreeingSpaceClicked()
+
+        // then
+        runBlocking { verify(launchAccount, times(2)).invoke(any()) }
+        verifyNoInteractions(migrationHelperDelegate)
     }
 
     private fun stubCheckAuthStatus(response: Resultat.Success<Pair<AuthStatus, Account?>>) {

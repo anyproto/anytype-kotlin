@@ -125,6 +125,7 @@ typealias MP2PStatusUpdate = P2PStatus.Update
 typealias MSyncStatusUpdate = Space.SyncStatus.Update
 
 typealias MDeviceNetworkType = anytype.model.DeviceNetworkType
+typealias MDeviceKind = anytype.model.DeviceStatus.Kind
 
 typealias MLinkPreview = anytype.model.LinkPreview
 

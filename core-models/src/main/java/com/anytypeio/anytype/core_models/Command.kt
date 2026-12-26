@@ -30,11 +30,18 @@ sealed class Command {
         val preferredSpaceId: String? = null
     ) : Command()
 
+    /**
+     * @property [deviceModel] the device as the user knows it, e.g. "Nothing Phone (2a)". Other
+     * devices of the account show it in their device list. Empty when not known.
+     * @property [deviceKind] phone or tablet; [DeviceKind.UNKNOWN] lets the middleware decide.
+     */
     data class SetInitialParams(
         val version: String,
         val platform: String,
         val workDir: String,
-        val defaultLogLevel: String
+        val defaultLogLevel: String,
+        val deviceModel: String = "",
+        val deviceKind: DeviceKind = DeviceKind.UNKNOWN
     ) : Command()
 
 

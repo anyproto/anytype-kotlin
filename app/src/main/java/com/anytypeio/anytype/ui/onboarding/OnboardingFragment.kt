@@ -456,6 +456,7 @@ class OnboardingFragment : Fragment() {
                 vm.onAccountThraceButtonClicked()
             },
             onRetryMigrationClicked = vm::onRetryMigrationClicked,
+            onRetryAfterFreeingSpaceClicked = vm::onRetryAfterFreeingSpaceClicked,
             onStartMigrationClicked = vm::onStartMigrationClicked
         )
         LaunchedEffect(Unit) {

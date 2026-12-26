@@ -10,6 +10,7 @@ import com.anytypeio.anytype.analytics.base.sendEvent
 import com.anytypeio.anytype.core_models.Id
 import com.anytypeio.anytype.core_models.exceptions.AccountIsDeletedException
 import com.anytypeio.anytype.core_models.exceptions.AccountMigrationNeededException
+import com.anytypeio.anytype.core_models.exceptions.MigrationFailedException
 import com.anytypeio.anytype.core_models.exceptions.LoginException
 import com.anytypeio.anytype.core_models.exceptions.NeedToUpdateApplicationException
 import com.anytypeio.anytype.core_utils.ext.cancel
@@ -273,6 +274,12 @@ class OnboardingMnemonicLoginViewModel @Inject constructor(
                         is AccountMigrationNeededException -> {
                             state.value = SetupState.Migration.AwaitingStart(account = id)
                         }
+                        is MigrationFailedException.NotEnoughSpace -> {
+                            state.value = SetupState.Migration.NotEnoughSpace(
+                                account = id,
+                                requiredSpaceInMegabytes = e.requiredSpaceInMegabytes
+                            )
+                        }
                         is AccountIsDeletedException -> {
                             sideEffects.emit(value = SideEffect.Error.AccountDeletedError)
                         }
@@ -405,6 +412,12 @@ class OnboardingMnemonicLoginViewModel @Inject constructor(
         }
     }
 
+    fun onRetryAfterFreeingSpaceClicked(account: Id) {
+        if (state.value is SetupState.Migration.NotEnoughSpace) {
+            proceedWithSelectingAccount(account)
+        }
+    }
+
     fun onStartMigrationClicked(account: Id) {
         viewModelScope.launch {
             if (state.value is SetupState.Migration.AwaitingStart) {
@@ -445,6 +458,16 @@ class OnboardingMnemonicLoginViewModel @Inject constructor(
             data class Failed(
                 val state: MigrationHelperDelegate.State.Failed,
                 override val account: Id
+            ) : Migration()
+
+            /**
+             * Account.Select refused to start: the local databases need a migration and the disk
+             * can't hold it. Nothing was written. A retry selects the account again: it is not an
+             * Account.Migrate failure.
+             */
+            data class NotEnoughSpace(
+                override val account: Id,
+                val requiredSpaceInMegabytes: Long
             ) : Migration()
         }
     }

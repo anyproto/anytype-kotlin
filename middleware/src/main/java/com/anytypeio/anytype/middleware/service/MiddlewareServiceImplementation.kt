@@ -1,12 +1,9 @@
 package com.anytypeio.anytype.middleware.service
 
 import anytype.Rpc
-import com.anytypeio.anytype.core_models.exceptions.AccountIsDeletedException
-import com.anytypeio.anytype.core_models.exceptions.AccountMigrationNeededException
 import com.anytypeio.anytype.core_models.exceptions.CreateAccountException
 import com.anytypeio.anytype.core_models.exceptions.LoginException
 import com.anytypeio.anytype.core_models.exceptions.MigrationFailedException
-import com.anytypeio.anytype.core_models.exceptions.NeedToUpdateApplicationException
 import com.anytypeio.anytype.core_models.multiplayer.MultiplayerError
 import com.anytypeio.anytype.core_models.multiplayer.SpaceInviteError
 import com.anytypeio.anytype.core_utils.tools.FeatureToggles
@@ -103,24 +100,7 @@ class MiddlewareServiceImplementation @Inject constructor(
         val response = Rpc.Account.Select.Response.ADAPTER.decode(encoded)
         val error = response.error
         if (error != null && error.code != Rpc.Account.Select.Response.Error.Code.NULL) {
-            when(error.code) {
-                Rpc.Account.Select.Response.Error.Code.FAILED_TO_FIND_ACCOUNT_INFO -> {
-                    throw LoginException.FailedToFindAccountInfo()
-                }
-                Rpc.Account.Select.Response.Error.Code.ACCOUNT_IS_DELETED -> {
-                    throw AccountIsDeletedException()
-                }
-                Rpc.Account.Select.Response.Error.Code.ACCOUNT_STORE_NOT_MIGRATED -> {
-                    throw AccountMigrationNeededException()
-                }
-                Rpc.Account.Select.Response.Error.Code.FAILED_TO_FETCH_REMOTE_NODE_HAS_INCOMPATIBLE_PROTO_VERSION -> {
-                    throw NeedToUpdateApplicationException()
-                }
-                Rpc.Account.Select.Response.Error.Code.CONFIG_FILE_NETWORK_ID_MISMATCH -> {
-                    throw LoginException.NetworkIdMismatch()
-                }
-                else -> throw Exception(error.description)
-            }
+            throw error.toException()
         } else {
             return response
         }

@@ -45,6 +45,7 @@ import com.anytypeio.anytype.core_ui.views.Caption1Regular
 import com.anytypeio.anytype.core_ui.views.Caption2Regular
 import com.anytypeio.anytype.core_utils.ext.toast
 import com.anytypeio.anytype.presentation.onboarding.login.OnboardingMnemonicLoginViewModel.SetupState
+import com.anytypeio.anytype.presentation.auth.account.MigrationHelperDelegate
 import com.anytypeio.anytype.ui.onboarding.OnboardingMnemonicInput
 import com.anytypeio.anytype.ui.update.MigrationFailedScreen
 import com.anytypeio.anytype.ui.update.MigrationInProgressScreen
@@ -61,7 +62,8 @@ fun RecoveryScreen(
     onEnterMyVaultClicked: () -> Unit,
     onDebugAccountTraceClicked: () -> Unit,
     onRetryMigrationClicked: (Id) -> Unit,
-    onStartMigrationClicked: (Id) -> Unit
+    onStartMigrationClicked: (Id) -> Unit,
+    onRetryAfterFreeingSpaceClicked: (Id) -> Unit
 ) {
     val focus = LocalFocusManager.current
     val context = LocalContext.current
@@ -225,6 +227,16 @@ fun RecoveryScreen(
                         }
                     )
                 }
+                is SetupState.Migration.NotEnoughSpace -> {
+                    MigrationFailedScreen(
+                        state = MigrationHelperDelegate.State.Failed.NotEnoughSpace(
+                            requiredSpaceInMegabytes = state.requiredSpaceInMegabytes
+                        ),
+                        onRetryClicked = {
+                            onRetryAfterFreeingSpaceClicked(state.account)
+                        }
+                    )
+                }
                 is SetupState.Migration.InProgress -> {
                     MigrationInProgressScreen(progress = state.progress.progress)
                 }
@@ -254,7 +266,8 @@ fun PreviewRecoveryScreen() {
             onEnterMyVaultClicked = {},
             onDebugAccountTraceClicked = {},
             onRetryMigrationClicked = {},
-            onStartMigrationClicked = {}
+            onStartMigrationClicked = {},
+            onRetryAfterFreeingSpaceClicked = {}
         )
     }
 }
